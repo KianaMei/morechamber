@@ -82,3 +82,31 @@ export class ImageStage {
         this.animation = null;
     }
 }
+
+type Shift = { x: number; y: number; opacity?: number };
+
+const shiftKeyframes = (from: Shift, to: Shift): Keyframe[] => (
+    Array.from({ length: KEYFRAME_STEPS + 1 }, (_, step) => {
+        const progress = settleEase(step / KEYFRAME_STEPS);
+        const frame: Keyframe = {
+            offset: step / KEYFRAME_STEPS,
+            transform: `translate(${from.x + (to.x - from.x) * progress}px, ${from.y + (to.y - from.y) * progress}px)`,
+        };
+        if (from.opacity !== undefined && to.opacity !== undefined) frame.opacity = from.opacity + (to.opacity - from.opacity) * progress;
+        return frame;
+    })
+);
+
+export const placeShift = (element: HTMLElement | null, shift: Shift): void => {
+    if (!element) return;
+    element.getAnimations().forEach((animation) => animation.cancel());
+    element.style.transform = shift.x === 0 && shift.y === 0 ? '' : `translate(${shift.x}px, ${shift.y}px)`;
+    if (shift.opacity !== undefined) element.style.opacity = shift.opacity === 1 ? '' : String(shift.opacity);
+};
+
+export const settleShift = (element: HTMLElement | null, from: Shift, to: Shift): Promise<void> => {
+    placeShift(element, to);
+    if (!element || prefersReducedMotion()) return Promise.resolve();
+    const animation = element.animate(shiftKeyframes(from, to), { duration: SETTLE_MS, easing: 'linear' });
+    return animation.finished.then(() => undefined, () => undefined);
+};

@@ -14,9 +14,9 @@ export type ImageViewerInput = {
     pinchStart: (at: Point) => void;
     pinchMove: (ratio: number, at: Point) => void;
     pinchEnd: () => void;
-    dragStart: (from: Point, pointer: ImageViewerPointer) => boolean;
+    dragStart: (from: Point, pointer: ImageViewerPointer, afterPinch: boolean) => boolean;
     dragMove: (delta: Point) => void;
-    dragEnd: (delta: Point, velocity: Point) => void;
+    dragEnd: (delta: Point, velocity: Point, cancelled: boolean) => void;
     tap: (at: Point, target: EventTarget | null, pointer: ImageViewerPointer) => void;
     doubleTap: (at: Point, target: EventTarget | null) => void;
 };
@@ -39,6 +39,7 @@ type DragTrack = {
     samples: Sample[];
     target: EventTarget | null;
     accepted: boolean | null;
+    afterPinch: boolean;
 };
 
 const wheelPixels = (delta: number, mode: number): number => (mode === 1 ? delta * WHEEL_LINE_PIXELS : mode === 2 ? delta * 400 : delta);
@@ -84,7 +85,7 @@ export const useImageViewerInput = (input: ImageViewerInput): ((node: HTMLElemen
             const delta = deltaOf(track, x, y);
             if (track.accepted === null) {
                 if (Math.hypot(delta.x, delta.y) < DRAG_SLOP) return;
-                track.accepted = handlers().dragStart({ x: track.start.x, y: track.start.y }, track.pointer);
+                track.accepted = handlers().dragStart({ x: track.start.x, y: track.start.y }, track.pointer, track.afterPinch);
             }
             if (track.accepted) handlers().dragMove(delta);
         };
@@ -92,10 +93,10 @@ export const useImageViewerInput = (input: ImageViewerInput): ((node: HTMLElemen
         const finishDrag = (track: DragTrack, x: number, y: number, cancelled: boolean): void => {
             drag = null;
             if (track.accepted) {
-                handlers().dragEnd(deltaOf(track, x, y), cancelled ? { x: 0, y: 0 } : velocityOf(track.samples));
+                handlers().dragEnd(deltaOf(track, x, y), cancelled ? { x: 0, y: 0 } : velocityOf(track.samples), cancelled);
                 return;
             }
-            if (track.accepted === null && !cancelled) reportTap({ x, y }, track.target, track.pointer);
+            if (track.accepted === null && !cancelled && !track.afterPinch) reportTap({ x, y }, track.target, track.pointer);
         };
 
         const reportTap = (at: Point, target: EventTarget | null, pointer: ImageViewerPointer): void => {
@@ -124,7 +125,7 @@ export const useImageViewerInput = (input: ImageViewerInput): ((node: HTMLElemen
             if (event.pointerType === 'touch' || event.button !== 0 || handlers().ignores(event.target)) return;
             if (performance.now() - lastTouchAt < TOUCH_MOUSE_GUARD_MS) return;
             const sample = { x: event.clientX, y: event.clientY, time: performance.now() };
-            drag = { pointer: 'mouse', id: event.pointerId, start: sample, samples: [sample], target: event.target, accepted: null };
+            drag = { pointer: 'mouse', id: event.pointerId, start: sample, samples: [sample], target: event.target, accepted: null, afterPinch: false };
         };
         const onPointerMove = (event: PointerEvent): void => {
             if (!drag || drag.pointer !== 'mouse' || drag.id !== event.pointerId) return;
@@ -163,7 +164,7 @@ export const useImageViewerInput = (input: ImageViewerInput): ((node: HTMLElemen
             if (event.touches.length === 1 && !pinch) {
                 const touch = event.touches[0];
                 const sample = { x: touch.clientX, y: touch.clientY, time: performance.now() };
-                drag = { pointer: 'touch', id: touch.identifier, start: sample, samples: [sample], target: event.target, accepted: null };
+                drag = { pointer: 'touch', id: touch.identifier, start: sample, samples: [sample], target: event.target, accepted: null, afterPinch: false };
                 return;
             }
             if (event.touches.length === 2) {
@@ -203,6 +204,11 @@ export const useImageViewerInput = (input: ImageViewerInput): ((node: HTMLElemen
             if (pinch && event.touches.length < 2) {
                 pinch = null;
                 handlers().pinchEnd();
+                const remaining = event.touches[0];
+                if (remaining && !cancelled) {
+                    const sample = { x: remaining.clientX, y: remaining.clientY, time: performance.now() };
+                    drag = { pointer: 'touch', id: remaining.identifier, start: sample, samples: [sample], target: event.target, accepted: null, afterPinch: true };
+                }
                 return;
             }
             const current = drag;

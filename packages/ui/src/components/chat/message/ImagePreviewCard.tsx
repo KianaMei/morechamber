@@ -95,6 +95,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     const stage = stageRef.current;
     const frameRef = React.useRef<HTMLDivElement | null>(null);
     const settleGenerationRef = React.useRef(0);
+    const settlingRef = React.useRef<number | null>(null);
     const gestureRef = React.useRef<{ active: boolean; pinch: { base: ImageView; focal: Point } | null; drag: DragMode }>({ active: false, pinch: null, drag: { kind: 'idle' } });
 
     const hasMultipleImages = items.length > 1;
@@ -177,6 +178,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
         gestureRef.current.active = false;
         const generation = ++settleGenerationRef.current;
         const finish = () => {
+            if (settlingRef.current === generation) settlingRef.current = null;
             if (generation !== settleGenerationRef.current || gestureRef.current.active) return;
             flushSync(() => {
                 setGrowing(false);
@@ -185,6 +187,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
             stage.show({ scale: liveRef.current.fit, x: 0, y: 0 });
         };
         const target = animate ? fitTargetInGrownFrame() : null;
+        settlingRef.current = target ? generation : null;
         if (target) void stage.settle(target).then(finish);
         else finish();
     };
@@ -226,6 +229,9 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
         const next = stepIndex(state.index, delta, state.count);
         if (next === null) return;
         gestureRef.current = { active: false, pinch: null, drag: { kind: 'idle' } };
+        settleGenerationRef.current += 1;
+        settlingRef.current = null;
+        stage.show({ scale: state.fit, x: 0, y: 0 });
         setGrowing(false);
         select(next);
     };
@@ -289,15 +295,15 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
             if (isAtFit(stage.view.scale, liveRef.current.fit)) settleToFit(true);
             else commit(stage.view);
         },
-        dragStart: (_from, pointer) => {
+        dragStart: (_from, pointer, afterPinch) => {
             const state = liveRef.current;
-            if (!state.natural) return false;
+            if (!state.natural || (afterPinch && settlingRef.current !== null)) return false;
             if (isZoomed()) {
                 if (!beginZoom()) return false;
                 gestureRef.current.drag = { kind: 'pan', base: stage.view };
                 return true;
             }
-            if (pointer === 'touch' && state.count > 1) {
+            if (pointer === 'touch' && state.count > 1 && !afterPinch) {
                 gestureRef.current.drag = { kind: 'page' };
                 stage.sync({ scale: state.fit, x: 0, y: 0 });
                 return true;
@@ -314,7 +320,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                 stage.show({ scale: state.fit, x: delta.x, y: 0 });
             }
         },
-        dragEnd: (delta, velocity) => {
+        dragEnd: (delta, velocity, cancelled) => {
             const drag = gestureRef.current.drag;
             gestureRef.current.drag = { kind: 'idle' };
             const state = liveRef.current;
@@ -323,11 +329,14 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                 return;
             }
             if (drag.kind !== 'page' || !state.frame) return;
+            if (cancelled) {
+                void stage.settle({ scale: state.fit, x: 0, y: 0 });
+                return;
+            }
             const rtl = direction === 'rtl';
             const can = { previous: state.index > 0, next: state.index < state.count - 1 };
             const outcome = releaseDrag('page', delta, velocity, state.frame, rtl ? { previous: can.next, next: can.previous } : can);
             if (outcome === 'next' || outcome === 'previous') {
-                stage.show({ scale: state.fit, x: 0, y: 0 });
                 stepTo((outcome === 'next') !== rtl ? 1 : -1);
                 return;
             }

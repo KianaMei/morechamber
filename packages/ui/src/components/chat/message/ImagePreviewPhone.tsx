@@ -1,10 +1,12 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { ContentLoadingState, ContentState } from '@/components/ui/content-state';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { MOBILE_HEADER_BUTTON_CLASS, MOBILE_HEADER_CLASS, MOBILE_HEADER_TITLE_CLASS } from '@/components/ui/mobileHeader';
+import { useImageViewerInput, type ImageViewerInput } from '@/hooks/useImageViewerInput';
 import { useMeasuredArea, type AreaChange } from '@/hooks/useMeasuredArea';
 import { usePreviewDismissLayer } from '@/hooks/usePreviewDismissLayer';
 import { useShownAfterFrame } from '@/hooks/useShownAfterFrame';
@@ -17,8 +19,15 @@ import { ImagePreviewStrip } from './ImagePreviewStrip';
 import {
     actualSizeView,
     clampOffset,
+    clampScale,
+    classifyDrag,
+    dismissProgress,
+    doubleTapView,
     fitScale,
+    frameCenterPoint,
     isAtFit,
+    releaseDrag,
+    resistScale,
     resizeView,
     stepIndex,
     stepScale,
@@ -26,9 +35,10 @@ import {
     zoomRange,
     type ImageView,
     type Insets,
+    type Point,
     type Size,
 } from './imageViewerMath';
-import { ImageStage, viewTransform } from './imageViewerStage';
+import { ImageStage, placeShift, settleShift, viewTransform } from './imageViewerStage';
 import type { GalleryItem } from './imagePreviewSource';
 import type { ToolPopupContent } from './types';
 import type { ImagePreviewGallery } from './useImagePreviewGallery';
@@ -43,6 +53,10 @@ type ImagePreviewProps = ToolPreviewLifecycle & {
 const BAR_HEIGHT = 56;
 const PAGE_GAP = 24;
 const SR_ONLY = 'sr-only';
+const EDGE_RESISTANCE = 0.3;
+const CONTROL_SELECTOR = 'button, a, input, textarea, [data-image-strip]';
+
+type PhoneDrag = { kind: 'undecided' | 'page' | 'dismiss' | 'pan'; base: ImageView };
 
 const NeighbourPage: React.FC<{ item: GalleryItem; bytes: Blob | undefined; alt: string; offset: number; frame: Size }> = ({ item, bytes, alt, offset, frame }) => (
     <div
@@ -57,7 +71,7 @@ const NeighbourPage: React.FC<{ item: GalleryItem; bytes: Blob | undefined; alt:
 
 export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenChange, onOpenChangeComplete, returnFocus, gallery }) => {
     const { t, direction } = useI18n();
-    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download, share } = gallery;
+    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download, share, shareSheetOpen } = gallery;
     const natural = sizeOf(current.url);
     const [chromeHidden, setChromeHidden] = React.useState(false);
     const [attempt, setAttempt] = React.useState(0);
@@ -91,7 +105,12 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
         const resized = resizeView(live.view, live.natural, change.from, change.to, live.insets);
         setView(isAtFit(resized.scale, fitScale(live.natural, change.to)) ? null : resized);
     };
-    const [frameRef, frame] = useMeasuredArea<HTMLDivElement>(onAreaChange);
+    const [measureFrame, frame] = useMeasuredArea<HTMLDivElement>(onAreaChange);
+    const frameElementRef = React.useRef<HTMLDivElement | null>(null);
+    const frameRef = React.useCallback((node: HTMLDivElement | null) => {
+        frameElementRef.current = node;
+        return measureFrame(node);
+    }, [measureFrame]);
 
     const fit = natural && frame ? fitScale(natural, frame) : 1;
     const range = zoomRange(fit);
@@ -103,17 +122,18 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
     const liveRef = React.useRef(live);
     liveRef.current = live;
 
-    const commit = (next: ImageView | null) => {
+    const pagesRef = React.useRef<HTMLDivElement | null>(null);
+    const backdropRef = React.useRef<HTMLDivElement | null>(null);
+    const gestureRef = React.useRef<{ drag: PhoneDrag | null; pinch: { base: ImageView; focal: Point } | null; wheel: boolean }>({ drag: null, pinch: null, wheel: false });
+
+    const commit = (next: ImageView | null, animate = false) => {
         const state = liveRef.current;
         if (!state.natural || !state.frame) return;
-        if (!next || isAtFit(next.scale, state.fit)) {
-            stage.show({ scale: state.fit, x: 0, y: 0 });
-            setView(null);
-            return;
-        }
-        const clamped = clampOffset(next, state.natural, state.frame, state.insets);
-        stage.show(clamped);
-        setView(clamped);
+        const target = !next || isAtFit(next.scale, state.fit) ? null : clampOffset(next, state.natural, state.frame, state.insets);
+        const shownTarget = target ?? { scale: state.fit, x: 0, y: 0 };
+        if (animate) void stage.settle(shownTarget);
+        else stage.show(shownTarget);
+        setView(target);
     };
 
     const zoomStep = (step: 1 | -1) => {
@@ -148,10 +168,156 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
     };
     usePreviewDismissLayer(popup.open, onOpenChange, stepBack);
 
+    const focalOf = (client: Point): Point => {
+        const element = frameElementRef.current;
+        if (!element) return { x: 0, y: 0 };
+        const rect = element.getBoundingClientRect();
+        return frameCenterPoint(client, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    };
+
+    const startFrom = (): ImageView => {
+        const state = liveRef.current;
+        const base = state.view ?? { scale: state.fit, x: 0, y: 0 };
+        stage.sync(base);
+        return base;
+    };
+
+    const neighbourExists = (towardNext: boolean): boolean => stepIndex(liveRef.current.index, towardNext ? 1 : -1, liveRef.current.count) !== null;
+
+    const pageTo = (towardNext: boolean, fromX: number) => {
+        const state = liveRef.current;
+        if (!state.frame) return;
+        const travel = (state.frame.width + PAGE_GAP) * ((towardNext !== rtl) ? -1 : 1);
+        void settleShift(pagesRef.current, { x: fromX, y: 0 }, { x: travel, y: 0 }).then(() => {
+            flushSync(() => stepTo(towardNext ? 1 : -1));
+            placeShift(pagesRef.current, { x: 0, y: 0 });
+        });
+    };
+
+    const input: ImageViewerInput = {
+        ignores: (target) => shareSheetOpen() || (target instanceof Element && target.closest(CONTROL_SELECTOR) !== null),
+        wheelZoom: (factor, at) => {
+            const state = liveRef.current;
+            if (!state.natural || !state.frame) return;
+            if (!gestureRef.current.wheel) {
+                gestureRef.current.wheel = true;
+                startFrom();
+            }
+            const scale = clampScale(stage.view.scale * factor, state.range);
+            stage.show(clampOffset(zoomAround(stage.view, scale, focalOf(at)), state.natural, state.frame, state.insets));
+        },
+        wheelPan: (dx, dy) => {
+            const state = liveRef.current;
+            if (!state.natural || !state.frame || (state.view === null && !gestureRef.current.wheel)) return;
+            if (!gestureRef.current.wheel) {
+                gestureRef.current.wheel = true;
+                startFrom();
+            }
+            stage.show(clampOffset({ ...stage.view, x: stage.view.x - dx, y: stage.view.y - dy }, state.natural, state.frame, state.insets));
+        },
+        wheelEnd: () => {
+            if (!gestureRef.current.wheel) return;
+            gestureRef.current.wheel = false;
+            commit(stage.view);
+        },
+        pinchStart: (at) => {
+            if (!liveRef.current.natural) return;
+            gestureRef.current.drag = null;
+            gestureRef.current.pinch = { base: startFrom(), focal: focalOf(at) };
+        },
+        pinchMove: (ratio, at) => {
+            const pinch = gestureRef.current.pinch;
+            const state = liveRef.current;
+            if (!pinch || !state.natural || !state.frame) return;
+            const scale = resistScale(pinch.base.scale * ratio, state.range);
+            const moved = zoomAround(pinch.base, scale, pinch.focal);
+            const focal = focalOf(at);
+            const next = { scale, x: moved.x + focal.x - pinch.focal.x, y: moved.y + focal.y - pinch.focal.y };
+            stage.show(scale >= state.fit ? clampOffset(next, state.natural, state.frame, state.insets) : next);
+        },
+        pinchEnd: () => {
+            if (!gestureRef.current.pinch) return;
+            gestureRef.current.pinch = null;
+            const settled = stage.view;
+            commit(isAtFit(settled.scale, liveRef.current.fit) ? null : settled, true);
+        },
+        dragStart: (_from, _pointer, afterPinch) => {
+            if (afterPinch && liveRef.current.view === null) return false;
+            gestureRef.current.drag = { kind: 'undecided', base: startFrom() };
+            return true;
+        },
+        dragMove: (delta) => {
+            const drag = gestureRef.current.drag;
+            const state = liveRef.current;
+            if (!drag || !state.frame) return;
+            if (drag.kind === 'undecided') {
+                const atFit = state.view === null;
+                drag.kind = classifyDrag(delta.x, delta.y, atFit) ?? 'undecided';
+                if (drag.kind === 'page' && state.count < 2) drag.kind = 'undecided';
+            }
+            if (drag.kind === 'pan' && state.natural) {
+                stage.show(clampOffset({ ...drag.base, x: drag.base.x + delta.x, y: drag.base.y + delta.y }, state.natural, state.frame, state.insets));
+            } else if (drag.kind === 'page') {
+                const towardNext = (delta.x < 0) !== rtl;
+                placeShift(pagesRef.current, { x: neighbourExists(towardNext) ? delta.x : delta.x * EDGE_RESISTANCE, y: 0 });
+            } else if (drag.kind === 'dismiss') {
+                const pull = Math.max(0, delta.y);
+                stage.show({ ...drag.base, x: drag.base.x + delta.x * EDGE_RESISTANCE, y: drag.base.y + pull });
+                placeShift(backdropRef.current, { x: 0, y: 0, opacity: 1 - dismissProgress(pull, state.frame.height) });
+            }
+        },
+        dragEnd: (delta, velocity, cancelled) => {
+            const drag = gestureRef.current.drag;
+            gestureRef.current.drag = null;
+            const state = liveRef.current;
+            if (!drag || !state.frame) return;
+            if (drag.kind === 'pan') {
+                commit(stage.view);
+                return;
+            }
+            if (drag.kind === 'page') {
+                const towardNext = (delta.x < 0) !== rtl;
+                const shifted = neighbourExists(towardNext) ? delta.x : delta.x * EDGE_RESISTANCE;
+                const outcome = cancelled ? 'return' : releaseDrag('page', delta, velocity, state.frame, rtl
+                    ? { previous: neighbourExists(true), next: neighbourExists(false) }
+                    : { previous: neighbourExists(false), next: neighbourExists(true) });
+                if (outcome === 'next' || outcome === 'previous') pageTo(towardNext, shifted);
+                else void settleShift(pagesRef.current, { x: shifted, y: 0 }, { x: 0, y: 0 });
+                return;
+            }
+            if (drag.kind === 'dismiss') {
+                const pull = Math.max(0, delta.y);
+                if (!cancelled && releaseDrag('dismiss', delta, velocity, state.frame, { previous: false, next: false }) === 'dismiss') {
+                    close();
+                    return;
+                }
+                void stage.settle(drag.base);
+                void settleShift(backdropRef.current, { x: 0, y: 0, opacity: 1 - dismissProgress(pull, state.frame.height) }, { x: 0, y: 0, opacity: 1 });
+            }
+        },
+        tap: () => setChromeHidden((hidden) => !hidden),
+        doubleTap: (at) => {
+            const state = liveRef.current;
+            if (!state.natural || !state.frame) return;
+            const base = startFrom();
+            if (state.view !== null) {
+                commit(null, true);
+                return;
+            }
+            commit(doubleTapView(base, state.natural, state.frame, focalOf(at), state.insets), true);
+        },
+    };
+    const inputRef = useImageViewerInput(input);
+
     const rootRef = React.useCallback((node: HTMLDivElement | null) => {
         if (!node) return undefined;
-        return registerCloseTabTarget(() => onOpenChange(false), { current: node }, 2);
-    }, [onOpenChange]);
+        const detachInput = inputRef(node);
+        const unregister = registerCloseTabTarget(() => onOpenChange(false), { current: node }, 2);
+        return () => {
+            detachInput?.();
+            unregister();
+        };
+    }, [inputRef, onOpenChange]);
 
     const onLoad = (image: HTMLImageElement) => {
         if (image.naturalWidth > 0 && image.naturalHeight > 0) recordSize(current.url, { width: image.naturalWidth, height: image.naturalHeight });
@@ -184,10 +350,10 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
                 className="oc-side-safe-area h-full w-full max-h-none max-w-none gap-0 overflow-clip rounded-none bg-transparent p-0 shadow-none data-[starting-style]:scale-100 data-[ending-style]:scale-100"
             >
                 <div ref={rootRef} className="relative h-full w-full touch-none select-none overscroll-contain" data-image-viewer="phone">
-                    <div aria-hidden="true" className="absolute inset-0 bg-background" />
+                    <div ref={backdropRef} aria-hidden="true" className="absolute inset-0 bg-background" />
                     <div ref={frameRef} data-image-frame="" className="absolute inset-0 overflow-clip">
                         {frame ? (
-                            <div className="absolute inset-0">
+                            <div ref={pagesRef} className="absolute inset-0">
                                 {failed ? null : (
                                     <div
                                         ref={stage.attachPicture}
