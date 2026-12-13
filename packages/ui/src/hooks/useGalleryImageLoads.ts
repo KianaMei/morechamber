@@ -19,7 +19,7 @@ export type GalleryImageLoads = {
 
 const EMPTY: Loads = { items: null, blobs: new Map(), failed: new Set() };
 
-export function useGalleryImageLoads(items: readonly Loadable[] | null, current: number, open: boolean): GalleryImageLoads {
+export function useGalleryImageLoads(items: readonly Loadable[] | null, current: number, open: boolean, neighbours: boolean): GalleryImageLoads {
     const [stored, setStored] = React.useState<Loads>(EMPTY);
     const loads = stored.items === items ? stored : { ...EMPTY, items };
     if (stored.items !== items) setStored(loads);
@@ -79,8 +79,12 @@ export function useGalleryImageLoads(items: readonly Loadable[] | null, current:
     }, [request]);
 
     React.useEffect(() => {
-        if (open && items) request(current);
-    }, [current, items, open, request]);
+        if (!open || !items) return;
+        request(current);
+        if (!neighbours) return;
+        request(current + 1);
+        request(current - 1);
+    }, [current, items, neighbours, open, request]);
 
     React.useEffect(() => {
         if (!open) abortAll();

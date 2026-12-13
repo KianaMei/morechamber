@@ -41,6 +41,8 @@ import { PIERRE_DIFF_TINT_CSS, PIERRE_SEPARATOR_CSS } from '@/lib/shiki/pierreDi
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { usePreviewViewport } from '@/hooks/usePreviewViewport';
 import { ImagePreviewCard } from './ImagePreviewCard';
+import { ImagePreviewPhone } from './ImagePreviewPhone';
+import { useTabletLayout } from '@/lib/device';
 import { useImagePreviewGallery } from './useImagePreviewGallery';
 
 interface ToolOutputDialogProps extends ToolPreviewLifecycle {
@@ -684,7 +686,9 @@ const DocumentPreviewDialog: React.FC<ToolPreviewLifecycle & {
 
 const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange, isMobile, onOpenChangeComplete, returnFocus, animateEntry = false }) => {
     const dialogOpen = useToolDialogEntry(popup.open, animateEntry);
-    const imageGallery = useImagePreviewGallery(popup.image, popup.open);
+    const { enabled: tabletLayout } = useTabletLayout();
+    const phoneLayout = isMobile && !tabletLayout;
+    const imageGallery = useImagePreviewGallery(popup.image, popup.open, phoneLayout);
     const { t } = useI18n();
     const defaultDiffViewMode = useDefaultDiffViewMode();
     const [diffViewMode, setDiffViewMode] = React.useState<DiffViewMode>(defaultDiffViewMode);
@@ -702,7 +706,8 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
         onOpenChange, isMobile, onOpenChangeComplete, returnFocus,
     };
     if (popup.image) {
-        return imageGallery ? <ImagePreviewCard {...previewProps} gallery={imageGallery} /> : null;
+        if (!imageGallery) return null;
+        return phoneLayout ? <ImagePreviewPhone {...previewProps} gallery={imageGallery} /> : <ImagePreviewCard {...previewProps} gallery={imageGallery} />;
     }
 
     if (popup.mermaid) {

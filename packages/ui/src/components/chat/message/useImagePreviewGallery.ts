@@ -55,7 +55,7 @@ const openSession = (image: PopupImage): GallerySession => {
     return { source: image, items, index: openedIndexOf(image, items), view: null, closed: false };
 };
 
-export function useImagePreviewGallery(image: PopupImage | undefined, open: boolean): ImagePreviewGallery | null {
+export function useImagePreviewGallery(image: PopupImage | undefined, open: boolean, neighbours: boolean): ImagePreviewGallery | null {
     const [stored, setStored] = React.useState<GallerySession | null>(null);
     const [sizes, setSizes] = React.useState<ReadonlyMap<string, ImageSize>>(() => new Map());
 
@@ -90,7 +90,7 @@ export function useImagePreviewGallery(image: PopupImage | undefined, open: bool
 
     const sizeOf = React.useCallback((url: string) => sizes.get(url) ?? null, [sizes]);
 
-    const loads = useGalleryImageLoads(session?.items ?? null, session?.index ?? 0, open);
+    const loads = useGalleryImageLoads(session?.items ?? null, session?.index ?? 0, open, neighbours);
     const bytesOf = React.useCallback((index: number) => session?.items[index]?.blob ?? loads.blobOf(index), [loads, session?.items]);
 
     const current = session ? session.items[session.index] ?? session.items[0] : undefined;
