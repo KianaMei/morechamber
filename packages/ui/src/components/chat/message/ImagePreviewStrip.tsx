@@ -20,6 +20,7 @@ const scrollCurrentIntoView = (node: HTMLElement | null) => {
 const Thumbnail: React.FC<{
     item: GalleryItem;
     bytes: Blob | undefined;
+    bytesUnavailable: boolean;
     requestBytes: () => void;
     label: string;
     current: boolean;
@@ -30,8 +31,11 @@ const Thumbnail: React.FC<{
     watch: (node: HTMLElement | null) => (() => void) | undefined;
     onPress: () => void;
     onFocus: () => void;
-}> = ({ item, bytes, requestBytes, label, current, focusable, active, side, stripKey, watch, onPress, onFocus }) => {
-    const source = React.useMemo(() => ({ url: item.url, blob: bytes, waitsForBytes: item.protected === true }), [bytes, item.protected, item.url]);
+}> = ({ item, bytes, bytesUnavailable, requestBytes, label, current, focusable, active, side, stripKey, watch, onPress, onFocus }) => {
+    const source = React.useMemo(
+        () => ({ url: item.url, blob: bytes, waitsForBytes: item.protected === true, unavailable: !bytes && bytesUnavailable }),
+        [bytes, bytesUnavailable, item.protected, item.url],
+    );
     const { canvasRef, status } = useThumbnailBitmap(source, active, side, requestBytes);
     const ref = React.useCallback((node: HTMLButtonElement | null) => {
         const unwatch = watch(node);
@@ -53,7 +57,7 @@ const Thumbnail: React.FC<{
             className="relative flex shrink-0 items-center justify-center overflow-clip rounded-md bg-[var(--surface-muted)]"
             style={{ width: side, height: side }}
         >
-            <canvas ref={canvasRef} width={0} height={0} aria-hidden="true" className={cn('block max-h-full max-w-full', status !== 'ready' && 'invisible')} />
+            <canvas ref={canvasRef} width={0} height={0} aria-hidden="true" className={cn('oc-checkerboard block max-h-full max-w-full', status !== 'ready' && 'invisible')} style={{ backgroundSize: '8px 8px' }} />
             {status === 'failed' ? (
                 <Icon name="image" className="absolute size-5 text-muted-foreground" />
             ) : null}
@@ -68,12 +72,13 @@ export const ImagePreviewStrip: React.FC<{
     items: readonly GalleryItem[];
     index: number;
     bytesOf: (index: number) => Blob | undefined;
+    bytesUnavailable: (index: number) => boolean;
     requestBytes: (index: number) => void;
     labelOf: (index: number) => string;
     onSelect: (index: number) => void;
     variant: 'card' | 'phone';
     className?: string;
-}> = ({ items, index, bytesOf, requestBytes, labelOf, onSelect, variant, className }) => {
+}> = ({ items, index, bytesOf, bytesUnavailable, requestBytes, labelOf, onSelect, variant, className }) => {
     const { t, direction } = useI18n();
     const side = thumbnailSide(variant);
     const { rootRef, watch, visible } = useStripVisibility(LOAD_MARGIN);
@@ -127,6 +132,7 @@ export const ImagePreviewStrip: React.FC<{
                             key={stripKey}
                             item={item}
                             bytes={bytesOf(itemIndex)}
+                            bytesUnavailable={bytesUnavailable(itemIndex)}
                             requestBytes={() => requestBytes(itemIndex)}
                             label={labelOf(itemIndex)}
                             current={itemIndex === index}

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { AssetTooLargeError } from '@/lib/runtime-asset';
 import { subscribeRuntimeEndpointWillChange } from '@/lib/runtime-switch';
 
 type Loadable = { protected?: boolean; load?: (signal?: AbortSignal) => Promise<Blob> };
@@ -8,16 +9,18 @@ type Loads = {
     items: readonly Loadable[] | null;
     blobs: ReadonlyMap<number, Blob>;
     failed: ReadonlySet<number>;
+    tooLarge: ReadonlySet<number>;
 };
 
 export type GalleryImageLoads = {
     blobOf: (index: number) => Blob | undefined;
     failed: (index: number) => boolean;
+    tooLarge: (index: number) => boolean;
     request: (index: number) => void;
     retry: (index: number) => void;
 };
 
-const EMPTY: Loads = { items: null, blobs: new Map(), failed: new Set() };
+const EMPTY: Loads = { items: null, blobs: new Map(), failed: new Set(), tooLarge: new Set() };
 
 export function useGalleryImageLoads(items: readonly Loadable[] | null, current: number, open: boolean, neighbours: boolean): GalleryImageLoads {
     const [stored, setStored] = React.useState<Loads>(EMPTY);
@@ -38,7 +41,7 @@ export function useGalleryImageLoads(items: readonly Loadable[] | null, current:
         const owner = itemsRef.current;
         const item = owner?.[index];
         const state = loadsRef.current;
-        if (!item?.protected || !item.load || state.blobs.has(index) || state.failed.has(index) || inFlightRef.current.has(index)) return;
+        if (!item?.protected || !item.load || state.blobs.has(index) || state.failed.has(index) || state.tooLarge.has(index) || inFlightRef.current.has(index)) return;
         const controller = new AbortController();
         inFlightRef.current.set(index, controller);
         item.load(controller.signal).then((blob) => {
@@ -49,10 +52,11 @@ export function useGalleryImageLoads(items: readonly Loadable[] | null, current:
                 blobs.set(index, blob);
                 return { ...previous, blobs };
             });
-        }, () => {
+        }, (error) => {
             if (controller.signal.aborted) return;
             setStored((previous) => {
                 if (previous.items !== owner) return previous;
+                if (error instanceof AssetTooLargeError) return { ...previous, tooLarge: new Set(previous.tooLarge).add(index) };
                 const failed = new Set(previous.failed);
                 failed.add(index);
                 return { ...previous, failed };
@@ -94,12 +98,13 @@ export function useGalleryImageLoads(items: readonly Loadable[] | null, current:
 
     React.useEffect(() => subscribeRuntimeEndpointWillChange(() => {
         abortAll();
-        setStored((previous) => ({ ...previous, blobs: new Map(), failed: new Set() }));
+        setStored((previous) => ({ ...previous, blobs: new Map(), failed: new Set(), tooLarge: new Set() }));
     }), [abortAll]);
 
     return React.useMemo(() => ({
         blobOf: (index: number) => loads.blobs.get(index),
         failed: (index: number) => loads.failed.has(index),
+        tooLarge: (index: number) => loads.tooLarge.has(index),
         request,
         retry,
     }), [loads, request, retry]);

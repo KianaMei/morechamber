@@ -8,7 +8,7 @@ const page = new Window({ url: 'https://openchamber.test/' });
 const saved = { window: globalThis.window, navigator: globalThis.navigator, File: globalThis.File };
 Object.assign(globalThis, { window: page, navigator: page.navigator, File: page.File });
 
-const { pictureActionPlan } = await import('./pictureActions');
+const { pictureActionPlan, pictureDisplayName, savedPictureName } = await import('./pictureActions');
 
 type NativeWindow = typeof page & { Capacitor?: unknown; ocPictureSave?: unknown };
 // SAFETY: the shells add these two globals to the window; the test adds and removes them itself.
@@ -56,6 +56,28 @@ describe('which picture actions the viewer offers', () => {
         registerRuntimeAPIs({ runtime: { platform: 'vscode', isDesktop: false, isVSCode: true } } as RuntimeAPIs);
         testNavigator.canShare = () => true;
         expect(pictureActionPlan({ handheld: true, svg: false })).toEqual({ download: null, share: null });
+    });
+});
+
+describe('how a picture is named', () => {
+    test('a name loses bidi overrides and control characters, and a long one is cut', () => {
+        expect(pictureDisplayName('invoice\u202Efdp.exe')).toBe('invoicefdp.exe');
+        expect(pictureDisplayName('a\u0000b\u200Fc.png')).toBe('abc.png');
+        expect(pictureDisplayName(`${'x'.repeat(200)}.png`)?.length).toBe(120);
+    });
+
+    test('a missing name or an address is no name, so the viewer says "Image N"', () => {
+        expect(pictureDisplayName(undefined)).toBeNull();
+        expect(pictureDisplayName('  ')).toBeNull();
+        expect(pictureDisplayName('https://example.com/a.png?token=secret')).toBeNull();
+        expect(pictureDisplayName('data:image/png;base64,AAAA')).toBeNull();
+        expect(pictureDisplayName('notes: draft.png')).toBe('notes: draft.png');
+    });
+
+    test('a saved picture keeps its cleaned name and gains an extension from its type', () => {
+        expect(savedPictureName('folder/diagram', 'image/png')).toBe('diagram.png');
+        expect(savedPictureName('photo\u202E.jpg', 'image/jpeg')).toBe('photo.jpg');
+        expect(savedPictureName(undefined, 'image/webp')).toBe('image.webp');
     });
 });
 

@@ -13,6 +13,7 @@ import { useShownAfterFrame } from '@/hooks/useShownAfterFrame';
 import type { ToolPreviewLifecycle } from '@/hooks/useToolPreviewOverlayState';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useI18n } from '@/lib/i18n';
+import { pictureDisplayName } from '@/lib/pictureActions';
 import { cn } from '@/lib/utils';
 import { stripHeight } from './imagePreviewLayout';
 import { ImagePreviewStrip } from './ImagePreviewStrip';
@@ -38,8 +39,9 @@ import {
     type Point,
     type Size,
 } from './imageViewerMath';
-import { ImageStage, placeShift, settleShift, viewTransform } from './imageViewerStage';
+import { ImageStage, percentLabel, placeShift, settleShift, viewTransform } from './imageViewerStage';
 import type { GalleryItem } from './imagePreviewSource';
+import { exceedsPreviewLimits } from './imagePreviewSource';
 import type { ToolPopupContent } from './types';
 import type { ImagePreviewGallery } from './useImagePreviewGallery';
 import { ViewerImage } from './ViewerImage';
@@ -51,6 +53,7 @@ type ImagePreviewProps = ToolPreviewLifecycle & {
 };
 
 const BAR_HEIGHT = 56;
+const CHECKER_SQUARE = 12;
 const PAGE_GAP = 24;
 const SR_ONLY = 'sr-only';
 const EDGE_RESISTANCE = 0.3;
@@ -71,7 +74,7 @@ const NeighbourPage: React.FC<{ item: GalleryItem; bytes: Blob | undefined; alt:
 
 export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenChange, onOpenChangeComplete, returnFocus, gallery }) => {
     const { t, direction } = useI18n();
-    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download, share, shareSheetOpen } = gallery;
+    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, bytesTooLarge, download, share, shareSheetOpen } = gallery;
     const natural = sizeOf(current.url);
     const [chromeHidden, setChromeHidden] = React.useState(false);
     const [attempt, setAttempt] = React.useState(0);
@@ -80,11 +83,13 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
     stageRef.current ??= new ImageStage({ scale: 1, x: 0, y: 0 });
     const stage = stageRef.current;
     const hasMultipleImages = items.length > 1;
-    const labelOf = (itemIndex: number) => items[itemIndex]?.filename || t('chat.imageViewer.untitled', { number: itemIndex + 1 });
+    const labelOf = (itemIndex: number) => pictureDisplayName(items[itemIndex]?.filename) ?? t('chat.imageViewer.untitled', { number: itemIndex + 1 });
     const title = labelOf(index);
     const currentBytes = bytesOf(index);
     const loadKey = `${current.url}:${attempt}`;
     const failed = failedKey === loadKey || bytesFailed(index);
+    const [tooLargeKey, setTooLargeKey] = React.useState<string | null>(null);
+    const tooLarge = tooLargeKey === loadKey || bytesTooLarge(index) || exceedsPreviewLimits(currentBytes);
     const afterOpen = useShownAfterFrame(popup.open);
     const rtl = direction === 'rtl';
 
@@ -320,7 +325,10 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
     }, [inputRef, onOpenChange]);
 
     const onLoad = (image: HTMLImageElement) => {
-        if (image.naturalWidth > 0 && image.naturalHeight > 0) recordSize(current.url, { width: image.naturalWidth, height: image.naturalHeight });
+        const size = { width: image.naturalWidth, height: image.naturalHeight };
+        if (size.width <= 0 || size.height <= 0) return;
+        if (exceedsPreviewLimits(undefined, size)) setTooLargeKey(loadKey);
+        else recordSize(current.url, size);
     };
 
     const retry = () => {
@@ -338,6 +346,11 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
 
     const chromeClass = cn('transition-opacity duration-150 ease-out motion-reduce:transition-none', chromeHidden && 'pointer-events-none opacity-0');
 
+    const announcement = failed ? t('common.image.loadFailed')
+        : tooLarge ? t('chat.imageViewer.tooLarge')
+            : view !== null ? t('chat.imageViewer.zoomLevel', { percent: percentLabel(view.scale) })
+                : t('chat.imageViewer.position', { name: title, position: index + 1, count: items.length });
+
     return (
         <Dialog open={popup.open} onOpenChange={(next) => { if (!next) close(); }} onOpenChangeComplete={onOpenChangeComplete}>
             <DialogContent
@@ -354,12 +367,12 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
                     <div ref={frameRef} data-image-frame="" className="absolute inset-0 overflow-clip">
                         {frame ? (
                             <div ref={pagesRef} className="absolute inset-0">
-                                {failed ? null : (
+                                {failed || tooLarge ? null : (
                                     <div
                                         ref={stage.attachPicture}
-                                        className="absolute left-1/2 top-1/2 origin-center"
+                                        className={cn('absolute left-1/2 top-1/2 origin-center', natural && 'oc-checkerboard')}
                                         style={natural
-                                            ? { width: natural.width, height: natural.height, transform: viewTransform(shown) }
+                                            ? { width: natural.width, height: natural.height, transform: viewTransform(shown), backgroundSize: `${CHECKER_SQUARE / fit}px ${CHECKER_SQUARE / fit}px` }
                                             : { width: frame.width, height: frame.height, transform: 'translate(-50%, -50%)' }}
                                     >
                                         <ViewerImage
@@ -385,8 +398,21 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
                                 ))}
                             </div>
                         ) : null}
-                        {!natural && !failed ? (
+                        {!natural && !failed && !tooLarge ? (
                             <ContentLoadingState label={t('common.image.loading')} className="pointer-events-none absolute inset-0" />
+                        ) : null}
+                        {tooLarge && !failed ? (
+                            <ContentState
+                                className="absolute inset-0"
+                                icon={<Icon name="image" className="size-10 text-muted-foreground" />}
+                                title={t('chat.imageViewer.tooLarge')}
+                                actions={download ? (
+                                    <Button type="button" variant="outline" size="sm" onClick={download}>
+                                        <Icon name="download" className="me-2 size-4" />
+                                        {t('chat.image.download')}
+                                    </Button>
+                                ) : undefined}
+                            />
                         ) : null}
                         {failed ? (
                             <ContentState
@@ -443,6 +469,7 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
                                 items={items}
                                 index={index}
                                 bytesOf={bytesOf}
+                                bytesUnavailable={(itemIndex) => bytesFailed(itemIndex) || bytesTooLarge(itemIndex)}
                                 requestBytes={requestBytes}
                                 labelOf={labelOf}
                                 onSelect={(next) => stepTo(next - index)}
@@ -462,6 +489,7 @@ export const ImagePreviewPhone: React.FC<ImagePreviewProps> = ({ popup, onOpenCh
                         <button type="button" disabled={!natural || isAtFit(shown.scale, fit)} onClick={() => zoomStep(-1)}>{t('filesView.artifact.image.zoomOut')}</button>
                         <button type="button" disabled={!natural || view === null} onClick={() => commit(null)}>{t('filesView.artifact.image.fitTitle')}</button>
                     </div>
+                    <div aria-live="polite" className="sr-only">{announcement}</div>
                 </div>
             </DialogContent>
         </Dialog>

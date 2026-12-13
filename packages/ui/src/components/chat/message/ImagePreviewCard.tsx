@@ -19,6 +19,7 @@ import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { isDesktopShell } from '@/lib/desktop';
 import type { ZoomCommand } from '@/lib/zoomCommands';
 import { useI18n } from '@/lib/i18n';
+import { pictureDisplayName } from '@/lib/pictureActions';
 import { eventMatchesShortcut, formatShortcutForDisplay } from '@/lib/shortcuts/bindings';
 import { getEffectiveShortcutCombo } from '@/lib/shortcuts/schema';
 import { cn } from '@/lib/utils';
@@ -48,6 +49,7 @@ import {
     type Size,
 } from './imageViewerMath';
 import { ImageStage, percentLabel, viewTransform } from './imageViewerStage';
+import { exceedsPreviewLimits } from './imagePreviewSource';
 import type { ToolPopupContent } from './types';
 import type { ImagePreviewGallery } from './useImagePreviewGallery';
 import { ViewerImage } from './ViewerImage';
@@ -59,6 +61,7 @@ type ImagePreviewProps = ToolPreviewLifecycle & {
 };
 
 const DEFAULT_HEADER_HEIGHT = 32;
+const CHECKER_SQUARE = 12;
 const STRIP_SPACE = stripHeight('card') + 16;
 const ARROW_REACH = 60;
 const KEY_PAN_SHARE = 0.15;
@@ -85,7 +88,7 @@ const sideInsets = (area: Size, frame: Size, arrows: boolean): Insets => {
 export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenChange, onOpenChangeComplete, returnFocus, gallery }) => {
     const { t, direction } = useI18n();
     const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
-    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download, share, shareSheetOpen } = gallery;
+    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, bytesTooLarge, download, share, shareSheetOpen } = gallery;
     const natural = sizeOf(current.url);
     const [growing, setGrowing] = React.useState(false);
     const [attempt, setAttempt] = React.useState(0);
@@ -99,7 +102,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     const gestureRef = React.useRef<{ active: boolean; pinch: { base: ImageView; focal: Point } | null; drag: DragMode }>({ active: false, pinch: null, drag: { kind: 'idle' } });
 
     const hasMultipleImages = items.length > 1;
-    const labelOf = (itemIndex: number) => items[itemIndex]?.filename || t('chat.imageViewer.untitled', { number: itemIndex + 1 });
+    const labelOf = (itemIndex: number) => pictureDisplayName(items[itemIndex]?.filename) ?? t('chat.imageViewer.untitled', { number: itemIndex + 1 });
     const imageTitle = labelOf(index);
     const stripShown = useShownAfterFrame(popup.open && hasMultipleImages);
     const currentBytes = bytesOf(index);
@@ -108,6 +111,8 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     const header = titleRowSize?.height ?? DEFAULT_HEADER_HEIGHT;
     const chrome = chromeOf(header);
     const failed = failedKey === loadKey || bytesFailed(index);
+    const [tooLargeKey, setTooLargeKey] = React.useState<string | null>(null);
+    const tooLarge = tooLargeKey === loadKey || bytesTooLarge(index) || exceedsPreviewLimits(currentBytes);
 
     const layoutFor = (area: Size, zoomed: boolean) => getCardLayout(natural, area, chrome, zoomed && natural !== null);
 
@@ -405,7 +410,10 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     };
 
     const onLoad = (image: HTMLImageElement) => {
-        if (image.naturalWidth > 0 && image.naturalHeight > 0) recordSize(current.url, { width: image.naturalWidth, height: image.naturalHeight });
+        const size = { width: image.naturalWidth, height: image.naturalHeight };
+        if (size.width <= 0 || size.height <= 0) return;
+        if (exceedsPreviewLimits(undefined, size)) setTooLargeKey(loadKey);
+        else recordSize(current.url, size);
     };
 
     const retry = () => {
@@ -415,6 +423,11 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     };
 
     const columnLeft = area && layout ? Math.round((area.width - layout.columnWidth) / 2) : 0;
+
+    const announcement = failed ? t('common.image.loadFailed')
+        : tooLarge ? t('chat.imageViewer.tooLarge')
+            : view !== null ? t('chat.imageViewer.zoomLevel', { percent: percentLabel(view.scale) })
+                : t('chat.imageViewer.position', { name: imageTitle, position: index + 1, count: items.length });
 
     return (
         <Dialog open={popup.open} onOpenChange={(next) => { if (!next) close(); }} onOpenChangeComplete={onOpenChangeComplete}>
@@ -510,12 +523,12 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                                     className={cn('relative self-center overflow-clip', view !== null && 'cursor-grab active:cursor-grabbing')}
                                     style={{ width: layout.frame.width, height: layout.frame.height }}
                                 >
-                                    {failed ? null : (
+                                    {failed || tooLarge ? null : (
                                         <div
                                             ref={stage.attachPicture}
-                                            className="absolute left-1/2 top-1/2 origin-center"
+                                            className={cn('absolute left-1/2 top-1/2 origin-center', natural && 'oc-checkerboard')}
                                             style={natural
-                                                ? { width: natural.width, height: natural.height, transform: viewTransform(shown) }
+                                                ? { width: natural.width, height: natural.height, transform: viewTransform(shown), backgroundSize: `${CHECKER_SQUARE / fit}px ${CHECKER_SQUARE / fit}px` }
                                                 : { width: layout.frame.width, height: layout.frame.height, transform: 'translate(-50%, -50%)' }}
                                         >
                                             <ViewerImage
@@ -529,8 +542,20 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                                             />
                                         </div>
                                     )}
-                                    {!natural && !failed ? (
+                                    {!natural && !failed && !tooLarge ? (
                                         <ContentLoadingState label={t('common.image.loading')} className="pointer-events-none absolute inset-0" />
+                                    ) : null}
+                                    {tooLarge && !failed ? (
+                                        <ContentState
+                                            icon={<Icon name="image" className="size-10 text-muted-foreground" />}
+                                            title={t('chat.imageViewer.tooLarge')}
+                                            actions={download ? (
+                                                <Button type="button" variant="outline" size="sm" onClick={download}>
+                                                    <Icon name="download" className="me-2 size-4" />
+                                                    {t('chat.image.download')}
+                                                </Button>
+                                            ) : undefined}
+                                        />
                                     ) : null}
                                     {failed ? (
                                         <ContentState
@@ -554,6 +579,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                                 items={items}
                                 index={index}
                                 bytesOf={bytesOf}
+                                bytesUnavailable={(itemIndex) => bytesFailed(itemIndex) || bytesTooLarge(itemIndex)}
                                 requestBytes={requestBytes}
                                 labelOf={labelOf}
                                 onSelect={(next) => stepTo(next - index)}
@@ -562,6 +588,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                             />
                         </div>
                     ) : null}
+                    <div aria-live="polite" className="sr-only">{announcement}</div>
                 </div>
             </DialogContent>
         </Dialog>

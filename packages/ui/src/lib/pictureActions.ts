@@ -5,8 +5,21 @@ type PictureActionPlan = { download: 'device' | 'link' | null; share: 'native' |
 
 const EXTENSION_BY_IMAGE_MIME = new Map([['image/png', 'png'], ['image/jpeg', 'jpg'], ['image/gif', 'gif'], ['image/webp', 'webp'], ['image/svg+xml', 'svg'], ['image/heic', 'heic']]);
 
+const MAX_NAME_LENGTH = 120;
+
+const isUnsafeNameCharacter = (code: number): boolean => (
+    code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x61c || code === 0x200e || code === 0x200f
+    || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)
+);
+
+export const pictureDisplayName = (raw: string | undefined): string | null => {
+    const cleaned = Array.from(raw ?? '').filter((character) => !isUnsafeNameCharacter(character.codePointAt(0) ?? 0)).join('').trim();
+    if (!cleaned || /^(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|(?:data|blob|javascript|file):)/i.test(cleaned)) return null;
+    return cleaned.length > MAX_NAME_LENGTH ? `${cleaned.slice(0, MAX_NAME_LENGTH - 1)}…` : cleaned;
+};
+
 export const savedPictureName = (filename: string | undefined, type: string): string => {
-    const name = filename?.split(/[\\/]/).pop()?.trim() || 'image';
+    const name = pictureDisplayName(filename?.split(/[\\/]/).pop())?.replace(/…$/, '') || 'image';
     if (/\.[A-Za-z0-9]{2,5}$/.test(name)) return name;
     return `${name}.${EXTENSION_BY_IMAGE_MIME.get(type) ?? 'png'}`;
 };

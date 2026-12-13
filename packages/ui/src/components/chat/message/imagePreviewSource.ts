@@ -7,6 +7,11 @@ export type GalleryItem = PopupImageSource;
 
 const URL_TOKEN_PARAM = 'oc_url_token';
 const MAX_PREVIEW_BYTES = 50 * 1024 * 1024;
+const MAX_PREVIEW_PIXELS = 100_000_000;
+
+export const exceedsPreviewLimits = (bytes: Blob | undefined, size?: { width: number; height: number }): boolean => (
+    (bytes !== undefined && bytes.size > MAX_PREVIEW_BYTES) || (size !== undefined && size.width * size.height > MAX_PREVIEW_PIXELS)
+);
 
 export function imageLoader(image: GalleryItem | undefined): (() => Promise<Blob>) | null {
     if (!image || isVSCodeRuntime()) return null;

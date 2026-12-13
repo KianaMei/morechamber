@@ -13,6 +13,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "This picture can't be saved to the device.",
     'chat.imageViewer.save.busy': "Another picture is still being saved.",
     'chat.imageViewer.save.failed': "Couldn't save the picture.",
+    'chat.imageViewer.position': "{name}, {position} of {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "This picture is too large to preview",
   },
   ar: {
     'chat.imageViewer.strip.label': 'الصور',
@@ -28,6 +31,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "لا يمكن حفظ هذه الصورة على الجهاز.",
     'chat.imageViewer.save.busy': "لا تزال صورة أخرى قيد الحفظ.",
     'chat.imageViewer.save.failed': "تعذّر حفظ الصورة.",
+    'chat.imageViewer.position': "{name}، {position} من {count}",
+    'chat.imageViewer.zoomLevel': "التكبير {percent}",
+    'chat.imageViewer.tooLarge': "هذه الصورة أكبر من أن تُعرض",
   },
   de: {
     'chat.imageViewer.strip.label': 'Bilder',
@@ -43,6 +49,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Dieses Bild kann nicht auf dem Gerät gesichert werden.",
     'chat.imageViewer.save.busy': "Ein anderes Bild wird noch gesichert.",
     'chat.imageViewer.save.failed': "Das Bild konnte nicht gesichert werden.",
+    'chat.imageViewer.position': "{name}, {position} von {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Dieses Bild ist zu groß für die Vorschau",
   },
   es: {
     'chat.imageViewer.strip.label': 'Imágenes',
@@ -58,6 +67,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Esta imagen no se puede guardar en el dispositivo.",
     'chat.imageViewer.save.busy': "Todavía se está guardando otra imagen.",
     'chat.imageViewer.save.failed': "No se pudo guardar la imagen.",
+    'chat.imageViewer.position': "{name}, {position} de {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Esta imagen es demasiado grande para la vista previa",
   },
   fr: {
     'chat.imageViewer.strip.label': 'Images',
@@ -73,6 +85,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Cette image ne peut pas être enregistrée sur l’appareil.",
     'chat.imageViewer.save.busy': "Une autre image est encore en cours d’enregistrement.",
     'chat.imageViewer.save.failed': "Impossible d’enregistrer l’image.",
+    'chat.imageViewer.position': "{name}, {position} sur {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Cette image est trop grande pour l’aperçu",
   },
   gl: {
     'chat.imageViewer.strip.label': 'Imaxes',
@@ -88,6 +103,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Esta imaxe non se pode gardar no dispositivo.",
     'chat.imageViewer.save.busy': "Aínda se está a gardar outra imaxe.",
     'chat.imageViewer.save.failed': "Non se puido gardar a imaxe.",
+    'chat.imageViewer.position': "{name}, {position} de {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Esta imaxe é grande de máis para a vista previa",
   },
   he: {
     'chat.imageViewer.strip.label': 'תמונות',
@@ -103,6 +121,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "אי אפשר לשמור את התמונה הזו במכשיר.",
     'chat.imageViewer.save.busy': "תמונה אחרת עדיין נשמרת.",
     'chat.imageViewer.save.failed': "לא ניתן היה לשמור את התמונה.",
+    'chat.imageViewer.position': "{name}, {position} מתוך {count}",
+    'chat.imageViewer.zoomLevel': "זום {percent}",
+    'chat.imageViewer.tooLarge': "התמונה הזו גדולה מדי לתצוגה מקדימה",
   },
   it: {
     'chat.imageViewer.strip.label': 'Immagini',
@@ -118,6 +139,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Questa immagine non può essere salvata sul dispositivo.",
     'chat.imageViewer.save.busy': "Un’altra immagine è ancora in fase di salvataggio.",
     'chat.imageViewer.save.failed': "Impossibile salvare l’immagine.",
+    'chat.imageViewer.position': "{name}, {position} di {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Questa immagine è troppo grande per l’anteprima",
   },
   ja: {
     'chat.imageViewer.strip.label': '画像',
@@ -133,6 +157,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "この画像はデバイスに保存できません。",
     'chat.imageViewer.save.busy': "別の画像を保存しています。",
     'chat.imageViewer.save.failed': "画像を保存できませんでした。",
+    'chat.imageViewer.position': "{name}、{count} 件中 {position} 件目",
+    'chat.imageViewer.zoomLevel': "ズーム {percent}",
+    'chat.imageViewer.tooLarge': "この画像は大きすぎてプレビューできません",
   },
   ko: {
     'chat.imageViewer.strip.label': '이미지',
@@ -148,6 +175,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "이 이미지는 기기에 저장할 수 없습니다.",
     'chat.imageViewer.save.busy': "다른 이미지를 아직 저장하고 있습니다.",
     'chat.imageViewer.save.failed': "이미지를 저장하지 못했습니다.",
+    'chat.imageViewer.position': "{name}, {count}개 중 {position}번째",
+    'chat.imageViewer.zoomLevel': "확대/축소 {percent}",
+    'chat.imageViewer.tooLarge': "이 이미지는 너무 커서 미리 볼 수 없습니다",
   },
   nl: {
     'chat.imageViewer.strip.label': 'Afbeeldingen',
@@ -163,6 +193,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Deze afbeelding kan niet op het apparaat worden bewaard.",
     'chat.imageViewer.save.busy': "Er wordt nog een andere afbeelding bewaard.",
     'chat.imageViewer.save.failed': "De afbeelding kon niet worden bewaard.",
+    'chat.imageViewer.position': "{name}, {position} van {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Deze afbeelding is te groot voor een voorbeeld",
   },
   pl: {
     'chat.imageViewer.strip.label': 'Obrazy',
@@ -178,6 +211,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Tego obrazu nie można zapisać na urządzeniu.",
     'chat.imageViewer.save.busy': "Inny obraz jest jeszcze zapisywany.",
     'chat.imageViewer.save.failed': "Nie udało się zapisać obrazu.",
+    'chat.imageViewer.position': "{name}, {position} z {count}",
+    'chat.imageViewer.zoomLevel': "Powiększenie {percent}",
+    'chat.imageViewer.tooLarge': "Ten obraz jest za duży, aby go wyświetlić",
   },
   'pt-BR': {
     'chat.imageViewer.strip.label': 'Imagens',
@@ -193,6 +229,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Esta imagem não pode ser salva no dispositivo.",
     'chat.imageViewer.save.busy': "Outra imagem ainda está sendo salva.",
     'chat.imageViewer.save.failed': "Não foi possível salvar a imagem.",
+    'chat.imageViewer.position': "{name}, {position} de {count}",
+    'chat.imageViewer.zoomLevel': "Zoom {percent}",
+    'chat.imageViewer.tooLarge': "Esta imagem é grande demais para a pré-visualização",
   },
   tr: {
     'chat.imageViewer.strip.label': 'Görseller',
@@ -208,6 +247,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Bu görsel cihaza kaydedilemez.",
     'chat.imageViewer.save.busy': "Başka bir görsel hâlâ kaydediliyor.",
     'chat.imageViewer.save.failed': "Görsel kaydedilemedi.",
+    'chat.imageViewer.position': "{name}, {count} görselden {position}.",
+    'chat.imageViewer.zoomLevel': "Yakınlaştırma {percent}",
+    'chat.imageViewer.tooLarge': "Bu görsel önizleme için çok büyük",
   },
   uk: {
     'chat.imageViewer.strip.label': 'Зображення',
@@ -223,6 +265,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "Це зображення не можна зберегти на пристрій.",
     'chat.imageViewer.save.busy': "Інше зображення ще зберігається.",
     'chat.imageViewer.save.failed': "Не вдалося зберегти зображення.",
+    'chat.imageViewer.position': "{name}, {position} з {count}",
+    'chat.imageViewer.zoomLevel': "Масштаб {percent}",
+    'chat.imageViewer.tooLarge': "Це зображення завелике для перегляду",
   },
   'zh-CN': {
     'chat.imageViewer.strip.label': '图片',
@@ -238,6 +283,9 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "这张图片无法保存到设备。",
     'chat.imageViewer.save.busy': "另一张图片仍在保存中。",
     'chat.imageViewer.save.failed': "无法保存图片。",
+    'chat.imageViewer.position': "{name}，第 {position} 张，共 {count} 张",
+    'chat.imageViewer.zoomLevel': "缩放 {percent}",
+    'chat.imageViewer.tooLarge': "这张图片太大，无法预览",
   },
   'zh-TW': {
     'chat.imageViewer.strip.label': '圖片',
@@ -253,5 +301,8 @@ export const imageViewerI18n = {
     'chat.imageViewer.save.unsupported': "這張圖片無法儲存到裝置。",
     'chat.imageViewer.save.busy': "另一張圖片仍在儲存中。",
     'chat.imageViewer.save.failed': "無法儲存圖片。",
+    'chat.imageViewer.position': "{name}，第 {position} 張，共 {count} 張",
+    'chat.imageViewer.zoomLevel': "縮放 {percent}",
+    'chat.imageViewer.tooLarge': "這張圖片太大，無法預覽",
   },
 } as const;

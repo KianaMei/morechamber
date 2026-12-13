@@ -1,9 +1,10 @@
 import React from 'react';
 
-export type ThumbnailSource = { url: string; blob?: Blob; waitsForBytes?: boolean };
+export type ThumbnailSource = { url: string; blob?: Blob; waitsForBytes?: boolean; unavailable?: boolean };
 type ThumbnailStatus = 'idle' | 'ready' | 'failed';
 
 const MAX_PARALLEL_DECODES = 3;
+const MAX_THUMBNAIL_SOURCE_PIXELS = 100_000_000;
 let running = 0;
 const queue: Array<() => void> = [];
 
@@ -25,9 +26,13 @@ const drawThumbnail = async (source: ThumbnailSource, side: number, signal: Abor
         const image = new Image();
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
-        image.src = objectUrl ?? source.url;
-        await image.decode();
+        await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error('Thumbnail failed to load'));
+            image.src = objectUrl ?? source.url;
+        });
         if (signal.aborted) throw new DOMException('Thumbnail no longer shown', 'AbortError');
+        if (image.naturalWidth * image.naturalHeight > MAX_THUMBNAIL_SOURCE_PIXELS) throw new Error('Picture too large to draw');
         const scale = Math.min(1, side / image.naturalWidth, side / image.naturalHeight);
         const bitmap = await createImageBitmap(image, {
             resizeWidth: Math.max(1, Math.round(image.naturalWidth * scale)),
@@ -44,13 +49,13 @@ const drawThumbnail = async (source: ThumbnailSource, side: number, signal: Abor
 export function useThumbnailBitmap(source: ThumbnailSource, active: boolean, cssSide: number, needBytes?: () => void) {
     const canvasNodeRef = React.useRef<HTMLCanvasElement | null>(null);
     const [shown, setShown] = React.useState<{ source: ThumbnailSource; status: ThumbnailStatus } | null>(null);
-    const status = shown?.source === source ? shown.status : 'idle';
+    const status = source.unavailable ? 'failed' : shown?.source === source ? shown.status : 'idle';
 
     const needBytesRef = React.useRef(needBytes);
     needBytesRef.current = needBytes;
 
     React.useEffect(() => {
-        if (!active) return undefined;
+        if (!active || source.unavailable) return undefined;
         if (source.waitsForBytes && !source.blob) {
             needBytesRef.current?.();
             return undefined;
