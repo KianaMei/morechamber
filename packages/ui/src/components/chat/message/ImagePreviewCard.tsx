@@ -85,7 +85,7 @@ const sideInsets = (area: Size, frame: Size, arrows: boolean): Insets => {
 export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenChange, onOpenChangeComplete, returnFocus, gallery }) => {
     const { t, direction } = useI18n();
     const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
-    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download } = gallery;
+    const { items, index, current, select, view, setView, sizeOf, recordSize, bytesOf, bytesFailed, requestBytes, retryBytes, download, share, shareSheetOpen } = gallery;
     const natural = sizeOf(current.url);
     const [growing, setGrowing] = React.useState(false);
     const [attempt, setAttempt] = React.useState(0);
@@ -131,7 +131,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     const range = zoomRange(fit);
     const insets = area && frame ? sideInsets(area, frame, hasMultipleImages) : { top: 0, right: 0, bottom: 0, left: 0 };
     const shown: ImageView = view ?? { scale: fit, x: 0, y: 0 };
-    const showsScaleControls = layout ? titleRowFitsScaleControls(layout.columnWidth, download ? 1 : 0) : true;
+    const showsScaleControls = layout ? titleRowFitsScaleControls(layout.columnWidth, (download ? 1 : 0) + (share ? 1 : 0)) : true;
     const live = { natural, view, frame, fit, range, insets, area, layout, chrome, index, count: items.length, arrows: hasMultipleImages, growing };
     const liveRef = React.useRef(live);
     liveRef.current = live;
@@ -251,7 +251,7 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
     const isBackdrop = (target: EventTarget | null) => target instanceof Element && !target.closest(NOT_BACKDROP_SELECTOR);
 
     const input: ImageViewerInput = {
-        ignores: (target) => target instanceof Element && target.closest(CONTROL_SELECTOR) !== null,
+        ignores: (target) => shareSheetOpen() || (target instanceof Element && target.closest(CONTROL_SELECTOR) !== null),
         wheelZoom: (factor, at) => {
             if (!beginZoom()) return;
             const state = liveRef.current;
@@ -487,6 +487,9 @@ export const ImagePreviewCard: React.FC<ImagePreviewProps> = ({ popup, onOpenCha
                                         ) : null}
                                         {download ? (
                                             <ToolbarTooltipButton label={t('chat.image.download')} icon="download" onClick={download} />
+                                        ) : null}
+                                        {share ? (
+                                            <ToolbarTooltipButton label={t('chat.imageViewer.share')} icon="share" onClick={share} />
                                         ) : null}
                                         <ToolbarTooltipButton label={t('chat.toolOutputDialog.image.closeAria')} icon="close" onClick={close} />
                                     </div>

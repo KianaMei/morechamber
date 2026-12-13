@@ -1,11 +1,9 @@
 import React from 'react';
 
-import { toast } from '@/components/ui';
 import { useGalleryImageLoads } from '@/hooks/useGalleryImageLoads';
-import { useI18n } from '@/lib/i18n';
+import { usePictureActions } from '@/hooks/usePictureActions';
 import { imageLoader, type GalleryItem } from './imagePreviewSource';
 import type { ImageView } from './imageViewerMath';
-import { saveFile } from './parts/saveFile';
 import type { ToolPopupContent } from './types';
 
 type PopupImage = NonNullable<ToolPopupContent['image']>;
@@ -34,14 +32,8 @@ export type ImagePreviewGallery = {
     requestBytes: (index: number) => void;
     retryBytes: (index: number) => void;
     download: (() => void) | null;
-};
-
-const EXTENSION_BY_IMAGE_MIME = new Map([['image/png', 'png'], ['image/jpeg', 'jpg'], ['image/gif', 'gif'], ['image/webp', 'webp'], ['image/svg+xml', 'svg']]);
-
-const savedImageName = (filename: string | undefined, blob: Blob): string => {
-    const name = filename?.split(/[\\/]/).pop()?.trim() || 'image';
-    if (/\.[A-Za-z0-9]{2,5}$/.test(name)) return name;
-    return `${name}.${EXTENSION_BY_IMAGE_MIME.get(blob.type) ?? 'png'}`;
+    share: (() => void) | null;
+    shareSheetOpen: () => boolean;
 };
 
 const galleryItemsOf = (image: PopupImage): GalleryItem[] => {
@@ -64,7 +56,6 @@ const openSession = (image: PopupImage): GallerySession => {
 };
 
 export function useImagePreviewGallery(image: PopupImage | undefined, open: boolean): ImagePreviewGallery | null {
-    const { t } = useI18n();
     const [stored, setStored] = React.useState<GallerySession | null>(null);
     const [sizes, setSizes] = React.useState<ReadonlyMap<string, ImageSize>>(() => new Map());
 
@@ -104,25 +95,18 @@ export function useImagePreviewGallery(image: PopupImage | undefined, open: bool
 
     const current = session ? session.items[session.index] ?? session.items[0] : undefined;
     const currentBytes = session ? bytesOf(session.index) : undefined;
-    const loadCurrent = imageLoader(currentBytes && current ? { ...current, blob: currentBytes } : current?.protected ? undefined : current);
-    const currentFilename = current?.filename;
-    const download = React.useMemo(() => {
-        if (!loadCurrent) return null;
-        return () => {
-            void (async () => {
-                try {
-                    const blob = await loadCurrent();
-                    await saveFile(new File([blob], savedImageName(currentFilename, blob), { type: blob.type }));
-                } catch {
-                    toast.error(t('chat.image.downloadFailed'));
-                }
-            })();
-        };
-    }, [currentFilename, loadCurrent, t]);
+    const loadCurrent = React.useMemo(() => (current && !current.protected && !currentBytes ? imageLoader(current) : null), [current, currentBytes]);
+    const { download, share, shareSheetOpen } = usePictureActions({
+        key: `${session?.index ?? 0}:${current?.url ?? ''}`,
+        bytes: currentBytes,
+        load: loadCurrent,
+        filename: current?.filename,
+        mimeType: current?.mimeType,
+    });
 
     if (!session || !current) return null;
     return {
         items: session.items, index: session.index, current, select, view: session.view, setView, sizeOf, recordSize,
-        bytesOf, bytesFailed: loads.failed, requestBytes: loads.request, retryBytes: loads.retry, download,
+        bytesOf, bytesFailed: loads.failed, requestBytes: loads.request, retryBytes: loads.retry, download, share, shareSheetOpen,
     };
 }
